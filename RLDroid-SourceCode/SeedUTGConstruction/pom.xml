@@ -7,7 +7,7 @@
     <groupId>com.fdu.se</groupId>
     <artifactId>android-static-analysis</artifactId>
     <version>1.0-RELEASE</version>
-
+    
     <build>
         <plugins>
             <plugin>
@@ -34,16 +34,6 @@
             <name>aliyun</name>
             <url>https://maven.aliyun.com/repository/public</url>
         </repository>
-        <repository>
-            <id>soot-release</id>
-            <name>Soot Release Repository</name>
-            <url>https://soot-build.cs.uni-paderborn.de/nexus/repository/soot-release/</url>
-        </repository>
-        <repository>
-            <id>soot-snapshot</id>
-            <name>Soot Snapshot Repository</name>
-            <url>https://soot-build.cs.uni-paderborn.de/nexus/repository/soot-snapshot/</url>
-        </repository>
     </repositories>
 
     <properties>
@@ -52,37 +42,47 @@
     </properties>
 
     <dependencies>
-        <!-- Soot - Java optimization framework -->
-        <dependency>
+       <!-- <dependency>
             <groupId>ca.mcgill.sable</groupId>
             <artifactId>soot</artifactId>
-            <version>3.3.0</version>
-        </dependency>
-
-        <!-- FlowDroid - Taint Analysis for Android -->
-        <dependency>
-            <groupId>de.fraunhofer.iem</groupId>
-            <artifactId>soot-infoflow</artifactId>
-            <version>2.7.1</version>
-        </dependency>
-
-        <dependency>
-            <groupId>de.fraunhofer.iem</groupId>
-            <artifactId>soot-infoflow-android</artifactId>
-            <version>2.7.1</version>
-        </dependency>
-
-        <!-- ApkTool for APK decoding -->
-        <dependency>
-            <groupId>brut.androlib</groupId>
-            <artifactId>androlib</artifactId>
-            <version>2.4.0</version>
-        </dependency>
-
+            <version>4.1.0</version>
+        </dependency>-->
         <dependency>
             <groupId>net.sf.trove4j</groupId>
             <artifactId>trove4j</artifactId>
             <version>3.0.3</version>
+        </dependency>
+
+        <dependency>
+            <groupId>soot</groupId>
+            <artifactId>soot-infoflow</artifactId>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/soot-infoflow-classes.jar</systemPath>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>sootandroid</groupId>
+            <artifactId>soot-infoflow-android</artifactId>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/soot-infoflow-android-classes.jar</systemPath>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>sootdep</groupId>
+            <artifactId>soot-trunk</artifactId>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/sootclasses-trunk-jar-with-dependencies.jar</systemPath>
+            <version>1.0.0</version>
+        </dependency>
+
+        <dependency>
+            <groupId>apktool</groupId>
+            <artifactId>apktool-java</artifactId>
+            <scope>system</scope>
+            <systemPath>${project.basedir}/libs/apktool_2.4.0.jar</systemPath>
+            <version>1.0.0</version>
         </dependency>
 
         <dependency>
