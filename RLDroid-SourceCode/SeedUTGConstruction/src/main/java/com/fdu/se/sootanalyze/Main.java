@@ -20,6 +20,7 @@ public class Main {
         SootAnalyze sootAnalyze = new SootAnalyze();
         String inputApkPaths = LoadProperties.get("INPUTAPKPATH");
         List<String> apkPaths = FileUtil.getApkPaths(inputApkPaths);
+
         for(String apkPath:apkPaths){
             long startTime = System.currentTimeMillis();
             sootAnalyze.init(apkPath);
