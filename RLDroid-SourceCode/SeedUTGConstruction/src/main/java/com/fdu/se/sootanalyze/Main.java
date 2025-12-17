@@ -2,24 +2,54 @@ package com.fdu.se.sootanalyze;
 
 import Jama.Matrix;
 import Jama.SingularValueDecomposition;
-import com.fdu.se.sootanalyze.dao.EdgeDao;
-import com.fdu.se.sootanalyze.dao.TransitionGraphDao;
-import com.fdu.se.sootanalyze.dao.WidgetDao;
-import com.fdu.se.sootanalyze.dao.WindowNodeDao;
+// import com.fdu.se.sootanalyze.dao.EdgeDao;
+// import com.fdu.se.sootanalyze.dao.TransitionGraphDao;
+// import com.fdu.se.sootanalyze.dao.WidgetDao;
+// import com.fdu.se.sootanalyze.dao.WindowNodeDao;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
 import com.fdu.se.sootanalyze.model.*;
-import com.fdu.se.sootanalyze.utils.DBUtil;
 import com.fdu.se.sootanalyze.utils.FileUtil;
 import com.fdu.se.sootanalyze.utils.LoadProperties;
 import soot.SootClass;
 
+import java.io.BufferedOutputStream;
+import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.io.PrintStream;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 
 public class Main {
     public static void main(String[] args) {
         SootAnalyze sootAnalyze = new SootAnalyze();
         String inputApkPaths = LoadProperties.get("INPUTAPKPATH");
         List<String> apkPaths = FileUtil.getApkPaths(inputApkPaths);
+        ObjectMapper objectMapper = createObjectMapper();
+        String timestamp = new SimpleDateFormat("yyyy-MM-dd_HH-mm-ss").format(new Date());
+        Path runOutputDir = Paths.get("output", "task_" + timestamp);
+        try {
+            Files.createDirectories(runOutputDir);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to prepare output directory: " + runOutputDir, e);
+        }
+
+        Path logFile = runOutputDir.resolve("log.txt");
+        try {
+            redirectSystemStreams(logFile);
+        } catch (IOException e) {
+            throw new RuntimeException("Failed to redirect output to log file: " + logFile, e);
+        }
 
         for(String apkPath:apkPaths){
             long startTime = System.currentTimeMillis();
@@ -27,11 +57,17 @@ public class Main {
             List<WindowNode> nodes = sootAnalyze.analyse();
             sootAnalyze.analyseDependencies(nodes);
             TransitionGraph g = sootAnalyze.generateTransitionGraph(nodes);
-            TransitionGraphDao graphDao = new TransitionGraphDao();
-            graphDao.insertGraph(g);
             long endTime = System.currentTimeMillis();
             long executeTime = endTime - startTime;
-            FileUtil.filePrintln("time.txt",apkPath+"\t"+executeTime+"");
+            int nodeCount = g.getNodes() == null ? 0 : g.getNodes().size();
+            int edgeCount = g.getEdges() == null ? 0 : g.getEdges().size();
+            try {
+                Path outputFile = writeResultAsJson(runOutputDir, apkPath, executeTime, nodeCount, edgeCount, g, objectMapper);
+                System.out.println("Analysis result saved to: " + outputFile.toAbsolutePath());
+            } catch (IOException ioException) {
+                System.err.println("Failed to write analysis result for: " + apkPath);
+                ioException.printStackTrace();
+            }
         }
 
 //        List<String> apkPaths = FileUtil.getApkPaths("E:\\E_backup\\AndroidTesting\\test app\\accessibility");
@@ -81,5 +117,160 @@ public class Main {
 //                System.out.println(sim);
 //            }
 //        }
+    }
+
+    private static ObjectMapper createObjectMapper() {
+        ObjectMapper mapper = new ObjectMapper();
+        mapper.enable(SerializationFeature.INDENT_OUTPUT);
+        return mapper;
+    }
+
+    private static Path writeResultAsJson(Path outputDir, String apkPath, long executeTime, int nodeCount, int edgeCount,
+                                          TransitionGraph graph, ObjectMapper objectMapper) throws IOException {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("apkPath", apkPath);
+        payload.put("analysisTimeMillis", executeTime);
+        payload.put("nodeCount", nodeCount);
+        payload.put("edgeCount", edgeCount);
+        payload.put("graph", buildGraphPayload(graph));
+
+        Files.createDirectories(outputDir);
+        String baseName = new File(apkPath).getName();
+        int extensionIndex = baseName.lastIndexOf('.');
+        if (extensionIndex > 0) {
+            baseName = baseName.substring(0, extensionIndex);
+        }
+        Path outputFile = outputDir.resolve(baseName + ".json");
+        objectMapper.writeValue(outputFile.toFile(), payload);
+        return outputFile;
+    }
+
+    private static Map<String, Object> buildGraphPayload(TransitionGraph graph) {
+        Map<String, Object> graphPayload = new LinkedHashMap<>();
+        graphPayload.put("nodes", buildNodePayload(graph.getNodes()));
+        graphPayload.put("edges", buildEdgePayload(graph.getEdges()));
+        return graphPayload;
+    }
+
+    private static List<Map<String, Object>> buildNodePayload(List<WindowNode> nodes) {
+        List<Map<String, Object>> serializedNodes = new ArrayList<>();
+        if (nodes == null) {
+            return serializedNodes;
+        }
+        for (WindowNode node : nodes) {
+            Map<String, Object> nodeEntry = new LinkedHashMap<>();
+            nodeEntry.put("id", node.getId());
+            nodeEntry.put("name", node.getName());
+            nodeEntry.put("label", node.getLabel());
+            nodeEntry.put("type", node.getType());
+            nodeEntry.put("hasOptionsMenu", node.getHasOptionsMenu());
+            nodeEntry.put("hasSysEventCb", node.getHasSysEventCb());
+            nodeEntry.put("windowWords", node.getWindowWords());
+            nodeEntry.put("sysEventCallbacks", node.getSysEventCbs());
+            nodeEntry.put("widgetCount", node.getWidgets() == null ? 0 : node.getWidgets().size());
+            serializedNodes.add(nodeEntry);
+        }
+        return serializedNodes;
+    }
+
+    private static List<Map<String, Object>> buildEdgePayload(List<TransitionEdge> edges) {
+        List<Map<String, Object>> serializedEdges = new ArrayList<>();
+        if (edges == null) {
+            return serializedEdges;
+        }
+        for (TransitionEdge edge : edges) {
+            Map<String, Object> edgeEntry = new LinkedHashMap<>();
+            edgeEntry.put("id", edge.getId());
+            edgeEntry.put("type", edge.getType());
+            edgeEntry.put("label", edge.getLabel());
+            edgeEntry.put("sourceId", edge.getSource() == null ? null : edge.getSource().getId());
+            edgeEntry.put("targetId", edge.getTarget() == null ? null : edge.getTarget().getId());
+            edgeEntry.put("sourceName", edge.getSource() == null ? null : edge.getSource().getName());
+            edgeEntry.put("targetName", edge.getTarget() == null ? null : edge.getTarget().getName());
+            edgeEntry.put("widget", buildWidgetPayload(edge.getWidget()));
+            serializedEdges.add(edgeEntry);
+        }
+        return serializedEdges;
+    }
+
+    private static Map<String, Object> buildWidgetPayload(Widget widget) {
+        if (widget == null) {
+            return null;
+        }
+        Map<String, Object> widgetEntry = new LinkedHashMap<>();
+        widgetEntry.put("id", widget.getId());
+        widgetEntry.put("widgetType", widget.getWidgetType());
+        widgetEntry.put("widgetId", widget.getWidgetId());
+        widgetEntry.put("widgetText", widget.getWidgetText());
+        widgetEntry.put("event", widget.getEvent());
+        widgetEntry.put("eventMethod", widget.getEventMethod());
+        widgetEntry.put("listenerName", widget.getListenerName());
+        widgetEntry.put("layoutRegister", widget.getLayoutRegister());
+        return widgetEntry;
+    }
+
+    private static void redirectSystemStreams(Path logFile) throws IOException {
+        Files.createDirectories(logFile.getParent());
+        OutputStream fileOutputStream = Files.newOutputStream(logFile, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
+        PrintStream filePrintStream = new PrintStream(new BufferedOutputStream(fileOutputStream), true, StandardCharsets.UTF_8.name());
+        PrintStream originalOut = System.out;
+        PrintStream originalErr = System.err;
+
+        PrintStream teeOut = new PrintStream(new MultiOutputStream(originalOut, filePrintStream), true, StandardCharsets.UTF_8.name());
+        PrintStream teeErr = new PrintStream(new MultiOutputStream(originalErr, filePrintStream), true, StandardCharsets.UTF_8.name());
+
+        System.setOut(teeOut);
+        System.setErr(teeErr);
+
+        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+            filePrintStream.flush();
+            filePrintStream.close();
+        }));
+    }
+
+    private static class MultiOutputStream extends OutputStream {
+        private final List<OutputStream> delegates = new ArrayList<>();
+
+        MultiOutputStream(OutputStream... outputs) {
+            for (OutputStream output : outputs) {
+                if (output != null) {
+                    delegates.add(output);
+                }
+            }
+            if (delegates.isEmpty()) {
+                throw new IllegalArgumentException("At least one output stream is required");
+            }
+        }
+
+        @Override
+        public void write(int b) throws IOException {
+            for (OutputStream delegate : delegates) {
+                delegate.write(b);
+            }
+        }
+
+        @Override
+        public void write(byte[] b) throws IOException {
+            write(b, 0, b.length);
+        }
+
+        @Override
+        public void write(byte[] b, int off, int len) throws IOException {
+            for (OutputStream delegate : delegates) {
+                delegate.write(b, off, len);
+            }
+        }
+
+        @Override
+        public void flush() throws IOException {
+            for (OutputStream delegate : delegates) {
+                delegate.flush();
+            }
+        }
+
+        @Override
+        public void close() throws IOException {
+            flush();
+        }
     }
 }

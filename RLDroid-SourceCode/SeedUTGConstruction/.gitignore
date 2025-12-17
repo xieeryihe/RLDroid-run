@@ -1,2 +1,7 @@
 target
 .idea
+output
+time.txt
+inputApk
+apks
+.vscode

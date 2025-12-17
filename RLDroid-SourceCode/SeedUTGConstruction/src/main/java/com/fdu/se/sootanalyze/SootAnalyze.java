@@ -2,9 +2,9 @@ package com.fdu.se.sootanalyze;
 
 import brut.androlib.AndrolibException;
 import brut.androlib.ApkDecoder;
-import com.fdu.se.sootanalyze.dao.EdgeDao;
-import com.fdu.se.sootanalyze.dao.WidgetDao;
-import com.fdu.se.sootanalyze.dao.WindowNodeDao;
+// import com.fdu.se.sootanalyze.dao.EdgeDao;
+// import com.fdu.se.sootanalyze.dao.WidgetDao;
+// import com.fdu.se.sootanalyze.dao.WindowNodeDao;
 import com.fdu.se.sootanalyze.model.*;
 import com.fdu.se.sootanalyze.model.MenuItem;
 import com.fdu.se.sootanalyze.utils.StringUtil;
@@ -1303,9 +1303,9 @@ public class SootAnalyze {
     }
 
     public List<WindowNode> analyse() {
-        curNodeId = WindowNodeDao.getMaxId();
-        curEdgeId = EdgeDao.getMaxId();
-        curWidgetId = WidgetDao.getMaxId();
+        curNodeId = 0;
+        curEdgeId = 0;
+        curWidgetId = 0;
         List<SootClass> sootActivities = getActivities();
         List<WindowNode> actNodes = new ArrayList<>();//all activities'window node
         for (SootClass sootAct : sootActivities) {
