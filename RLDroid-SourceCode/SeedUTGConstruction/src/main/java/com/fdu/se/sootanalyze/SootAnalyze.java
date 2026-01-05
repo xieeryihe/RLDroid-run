@@ -1059,7 +1059,21 @@ public class SootAnalyze {
     }
 
     public void findStartActEdges(CallGraph cg, Edge e, Stack<Edge> path, List<Edge> startActEdges) {
+        findStartActEdges(cg, e, path, startActEdges, new HashSet<>());
+    }
+
+    private void findStartActEdges(CallGraph cg, Edge e, Stack<Edge> path, List<Edge> startActEdges, Set<MethodOrMethodContext> visited) {
         MethodOrMethodContext tgt = e.getTgt();
+        
+        // 检查是否已访问过这个方法，防止无限递归
+        if (visited.contains(tgt)) {
+            if (!path.empty()) {
+                path.pop();
+            }
+            return;
+        }
+        visited.add(tgt);
+        
         Iterator<Edge> outEdges = cg.edgesOutOf(tgt);
         if (!path.empty() && isStartActMethod(path.peek().tgt())) {
             Edge startActEdge = path.pop();
@@ -1073,17 +1087,32 @@ public class SootAnalyze {
         while (outEdges.hasNext()) {
             Edge outEdge = outEdges.next();
             path.push(outEdge);
-            System.out.println(outEdge.getSrc() + "-->" + outEdge.getTgt());
+            //System.out.println(outEdge.getSrc() + "-->" + outEdge.getTgt());
             //System.out.println(outEdge.getSrc().method().getName());
             //System.out.println(outEdge.getSrc().equals(outEdge.getTgt()));
-            findStartActEdges(cg, outEdge, path, startActEdges);
+            findStartActEdges(cg, outEdge, path, startActEdges, visited);
         }
         path.pop();
         //return startActEdges;
     }
 
+    // 重要：防止无限递归
     public void findDepInvokeEdges(CallGraph cg, Edge e, Stack<Edge> path, Set<Edge> depInvokeEdges) {
+        findDepInvokeEdges(cg, e, path, depInvokeEdges, new HashSet<>());
+    }
+
+    private void findDepInvokeEdges(CallGraph cg, Edge e, Stack<Edge> path, Set<Edge> depInvokeEdges, Set<MethodOrMethodContext> visited) {
         MethodOrMethodContext tgt = e.getTgt();
+        
+        // 检查是否已访问过这个方法，防止无限递归
+        if (visited.contains(tgt)) {
+            if (!path.empty()) {
+                path.pop();
+            }
+            return;
+        }
+        visited.add(tgt);
+        
         Iterator<Edge> outEdges = cg.edgesOutOf(tgt);
         if (!path.empty() && isDepMethod(path.peek().tgt())) {
             Edge depInvokeEdge = path.pop();
@@ -1097,7 +1126,7 @@ public class SootAnalyze {
         while (outEdges.hasNext()) {
             Edge outEdge = outEdges.next();
             path.push(outEdge);
-            findDepInvokeEdges(cg, outEdge, path, depInvokeEdges);
+            findDepInvokeEdges(cg, outEdge, path, depInvokeEdges, visited);
         }
         path.pop();
     }
