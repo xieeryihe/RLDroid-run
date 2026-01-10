@@ -84,7 +84,53 @@ public class SootAnalyze {
         app = new SetupApplication(sdkPath, apkPath);
         //app.setCallbackFile(callbackPath);
         System.out.println("begin to analyse app " + StringUtil.convertToLabel(apkPath));
-        app.constructCallgraph();
+        try {
+            app.constructCallgraph();
+        } catch (RuntimeException e) {
+            // 如果是res1!=0错误，记录警告但继续
+            if (e.getMessage() != null && e.getMessage().contains("res1 was not zero")) {
+                System.err.println("WARNING: ARSC format issue detected (res1!=0), but continuing analysis...");
+                System.err.println("Resource parsing may be incomplete, but code analysis will proceed.");
+                // 尝试使用基础的Soot初始化并手动构建call graph
+                try {
+                    initializeSoot();
+                    // 手动构建call graph
+                    buildCallGraphManually();
+                } catch (Exception initException) {
+                    System.err.println("WARNING: Manual call graph construction had issues: " + initException.getMessage());
+                    initException.printStackTrace();
+                }
+            } else {
+                // 其他异常仍然抛出
+                throw e;
+            }
+        }
+    }
+    
+    private void buildCallGraphManually() {
+        System.out.println("Attempting to build call graph manually...");
+        // 设置whole program模式，这是构建call graph的必要条件
+        Options.v().set_whole_program(true);
+        Options.v().set_allow_phantom_refs(true);
+        
+        // 设置call graph算法 (SPARK是较准确的)
+        Options.v().setPhaseOption("cg.spark", "on");
+        Options.v().setPhaseOption("cg.spark", "verbose:false");
+        Options.v().setPhaseOption("cg.spark", "on-fly-cg:true");
+        
+        // 运行Soot的pack来构建call graph
+        try {
+            soot.PackManager.v().runPacks();
+        } catch (Exception e) {
+            System.err.println("WARNING: Pack manager execution had issues: " + e.getMessage());
+        }
+        
+        // 检查call graph是否成功创建
+        if (Scene.v().hasCallGraph()) {
+            System.out.println("Call graph successfully built manually!");
+        } else {
+            System.err.println("WARNING: Call graph could not be built. Analysis may be incomplete.");
+        }
     }
 
     public SootAnalyze() {

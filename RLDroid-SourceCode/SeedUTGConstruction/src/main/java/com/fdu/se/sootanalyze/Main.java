@@ -44,31 +44,69 @@ public class Main {
             throw new RuntimeException("Failed to prepare output directory: " + runOutputDir, e);
         }
 
-        Path logFile = runOutputDir.resolve("log.txt");
-        try {
-            redirectSystemStreams(logFile);
-        } catch (IOException e) {
-            throw new RuntimeException("Failed to redirect output to log file: " + logFile, e);
-        }
-
         for(String apkPath:apkPaths){
-            long startTime = System.currentTimeMillis();
-            sootAnalyze.init(apkPath);
-            List<WindowNode> nodes = sootAnalyze.analyse();
-            sootAnalyze.analyseDependencies(nodes);
-            TransitionGraph g = sootAnalyze.generateTransitionGraph(nodes);
-            long endTime = System.currentTimeMillis();
-            long executeTime = endTime - startTime;
-            int nodeCount = g.getNodes() == null ? 0 : g.getNodes().size();
-            int edgeCount = g.getEdges() == null ? 0 : g.getEdges().size();
+            // 为每个APK创建独立的日志文件
+            String apkFileName = new File(apkPath).getName();
+            String apkBaseName = apkFileName.substring(0, apkFileName.lastIndexOf('.'));
+            Path apkLogFile = runOutputDir.resolve(apkBaseName + "_log.txt");
+            PrintStream logStream = null;
+            PrintStream originalOut = System.out;
+            PrintStream originalErr = System.err;
+            
             try {
-                Path outputFile = writeResultAsJson(runOutputDir, apkPath, executeTime, nodeCount, edgeCount, g, objectMapper);
-                System.out.println("Analysis result saved to: " + outputFile.toAbsolutePath());
-            } catch (IOException ioException) {
-                System.err.println("Failed to write analysis result for: " + apkPath);
-                ioException.printStackTrace();
+                logStream = redirectSystemStreamsForApk(apkLogFile, originalOut, originalErr);
+            } catch (IOException e) {
+                System.err.println("Failed to create log file for APK: " + apkPath);
+                e.printStackTrace();
+            }
+            
+            long startTime = System.currentTimeMillis();
+            System.out.println("\n========================================");
+            System.out.println("Processing APK: " + apkPath);
+            System.out.println("Time: " + new SimpleDateFormat("yyyy-MM-dd HH:mm:ss").format(new Date()));
+            System.out.println("========================================");
+            
+            try {
+                sootAnalyze.init(apkPath);
+                List<WindowNode> nodes = sootAnalyze.analyse();
+                sootAnalyze.analyseDependencies(nodes);
+                TransitionGraph g = sootAnalyze.generateTransitionGraph(nodes);
+                long endTime = System.currentTimeMillis();
+                long executeTime = endTime - startTime;
+                int nodeCount = g.getNodes() == null ? 0 : g.getNodes().size();
+                int edgeCount = g.getEdges() == null ? 0 : g.getEdges().size();
+                try {
+                    Path outputFile = writeResultAsJson(runOutputDir, apkPath, executeTime, nodeCount, edgeCount, g, objectMapper);
+                    System.out.println("✓ Analysis completed successfully!");
+                    System.out.println("  Result saved to: " + outputFile.toAbsolutePath());
+                } catch (IOException ioException) {
+                    System.err.println("Failed to write analysis result for: " + apkPath);
+                    ioException.printStackTrace();
+                }
+            } catch (RuntimeException e) {
+                System.err.println("✗ Failed to analyze APK: " + apkPath);
+                System.err.println("  Error: " + e.getMessage());
+                e.printStackTrace();
+            } catch (Exception e) {
+                System.err.println("✗ Unexpected error analyzing APK: " + apkPath);
+                System.err.println("  Error: " + e.getMessage());
+                e.printStackTrace();
+            } finally {
+                // 恢复标准输出并关闭日志流
+                if (logStream != null) {
+                    System.out.flush();
+                    System.err.flush();
+                    System.setOut(originalOut);
+                    System.setErr(originalErr);
+                    logStream.close();
+                }
             }
         }
+        
+        System.out.println("\n========================================");
+        System.out.println("All APK processing completed!");
+        System.out.println("Check output directory: " + runOutputDir.toAbsolutePath());
+        System.out.println("========================================");
 
 //        List<String> apkPaths = FileUtil.getApkPaths("E:\\E_backup\\AndroidTesting\\test app\\accessibility");
 //        List<WindowNode> nodes = new ArrayList<>();
@@ -209,23 +247,18 @@ public class Main {
         return widgetEntry;
     }
 
-    private static void redirectSystemStreams(Path logFile) throws IOException {
+    private static PrintStream redirectSystemStreamsForApk(Path logFile, PrintStream originalOut, PrintStream originalErr) throws IOException {
         Files.createDirectories(logFile.getParent());
         OutputStream fileOutputStream = Files.newOutputStream(logFile, StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING, StandardOpenOption.WRITE);
         PrintStream filePrintStream = new PrintStream(new BufferedOutputStream(fileOutputStream), true, StandardCharsets.UTF_8.name());
-        PrintStream originalOut = System.out;
-        PrintStream originalErr = System.err;
 
         PrintStream teeOut = new PrintStream(new MultiOutputStream(originalOut, filePrintStream), true, StandardCharsets.UTF_8.name());
         PrintStream teeErr = new PrintStream(new MultiOutputStream(originalErr, filePrintStream), true, StandardCharsets.UTF_8.name());
 
         System.setOut(teeOut);
         System.setErr(teeErr);
-
-        Runtime.getRuntime().addShutdownHook(new Thread(() -> {
-            filePrintStream.flush();
-            filePrintStream.close();
-        }));
+        
+        return filePrintStream;
     }
 
     private static class MultiOutputStream extends OutputStream {
