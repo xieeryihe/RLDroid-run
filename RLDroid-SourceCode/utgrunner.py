@@ -4,12 +4,24 @@ import time
 import xml.dom.minidom as minidom
 from xml.dom.minidom import parseString
 
-d = u2.connect('127.0.0.1:62001')
-pack = d.info['currentPackageName']
+def get_package(intent):
+    return intent.split("/")[0]
+def get_activity(intent):
+    return intent.split("/")[1]
+
+device_name = ""
+# 美团
+intent = "com.sankuai.meituan/com.meituan.android.pt.homepage.activity.MainActivity"  # 美团
+# intent = "com.xingin.xhs/com.xingin.xhs.index.v2.IndexActivityV2"  # 小红书
+# intent = "com.dianping.v1/com.dianping.v1.NovaMainActivity"  # 大众点评
+
+d = u2.connect(device_name)
+pack = get_package(intent)
 crashList = []
-height = d.info['displayHeight']
-width = d.info['displayWidth']
-mainAct = d.app_info(pack)['mainActivity']
+height = 2340
+width = 1080
+max_steps = 50  # 最大交互步数
+mainAct = get_activity(intent)
 fText = 'abc'
 timeout = 60 * 5
 waitTime = 0.6
@@ -294,12 +306,13 @@ def appendTransition(transition):
         tranList.append(transition)
 def explore():
     d.shell("logcat -c")
-    startTime = time.time()
-    endTime = startTime
+
+    step_count = 0  # 当前步数计数器
+    step_to_state = {}  # 记录每一步执行后到达的状态
     s_state = None
     t_state = None
     event = None
-    while endTime - startTime <= timeout:
+    while step_count < max_steps:
         elements = d(clickable='true')
         s_state = getCurrentState()
         s_state = appendorFindState(s_state, elements)
@@ -312,9 +325,13 @@ def explore():
                 fir_info = str(fir_dic)
                 event = getEvent(fir_element)
                 executeEvent(fir_element,'click')
+                step_count += 1
+                screenshot_path = os.path.join(task_dir, f"{step_count}.png")
+                d.screenshot(screenshot_path)
                 next_state = getCurrentState()
                 next_elements = d(clickable='true')
                 next_state = appendorFindState(next_state, next_elements)
+                step_to_state[step_count] = next_state  # 记录该步到达的状态
                 transition = Transition(s_state, next_state, event)
                 appendTransition(transition)
                 firVisit = {'openType': 0, 'visit': True, 'frequency': 0}
@@ -346,9 +363,13 @@ def explore():
                     if(not cele_info in visitMap.keys()):
                         event = getEvent(cele)
                         executeEvent(cele, 'click')
+                        step_count += 1
+                        screenshot_path = os.path.join(task_dir, f"{step_count}.png")
+                        d.screenshot(screenshot_path)
                         next_state = getCurrentState()
                         next_elements = d(clickable='true')
                         next_state = appendorFindState(next_state, next_elements)
+                        step_to_state[step_count] = next_state  # 记录该步到达的状态
                         transition = Transition(s_state, next_state, event)
                         appendTransition(transition)
                         subVisit = {'openType':0,'visit':True,'frequency':0}
@@ -367,9 +388,13 @@ def explore():
                         if not dmVisit['visit']:
                             event = getEvent(cele)
                             executeEvent(cele, 'click')
+                            step_count += 1
+                            screenshot_path = os.path.join(task_dir, f"{step_count}.png")
+                            d.screenshot(screenshot_path)
                             next_state = getCurrentState()
                             next_elements = d(clickable='true')
                             next_state = appendorFindState(next_state, next_elements)
+                            step_to_state[step_count] = next_state  # 记录该步到达的状态
                             transition = Transition(s_state, next_state, event)
                             appendTransition(transition)
                             dmFlag = True
@@ -400,9 +425,13 @@ def explore():
                                     lc_index = random.randint(0, len(lc_elements)-1)
                                     event = getEvent(lc_elements[lc_index], 'long_click')
                                     executeEvent(lc_elements[lc_index], 'long_click')
+                                    step_count += 1
+                                    screenshot_path = os.path.join(task_dir, f"{step_count}.png")
+                                    d.screenshot(screenshot_path)
                                     next_state = getCurrentState()
                                     next_elements = d(clickable='true')
                                     next_state = appendorFindState(next_state, next_elements)
+                                    step_to_state[step_count] = next_state  # 记录该步到达的状态
                                     transition = Transition(s_state, next_state, event)
                                     appendTransition(transition)
                                     break
@@ -415,9 +444,13 @@ def explore():
                                     opt_info = visitMap[opt_str]
                                     event = getEvent(optElement)
                                     executeEvent(optElement, 'click')
+                                    step_count += 1
+                                    screenshot_path = os.path.join(task_dir, f"{step_count}.png")
+                                    d.screenshot(screenshot_path)
                                     next_state = getCurrentState()
                                     next_elements = d(clickable='true')
                                     next_state = appendorFindState(next_state, next_elements)
+                                    step_to_state[step_count] = next_state  # 记录该步到达的状态
                                     transition = Transition(s_state, next_state, event)
                                     appendTransition(transition)
                                     opt_info['frequency'] = opt_info['frequency'] + 1
@@ -431,9 +464,13 @@ def explore():
                                 opt_info = visitMap[opt_str]
                                 event = getEvent(optElement)
                                 executeEvent(optElement, 'click')
+                                step_count += 1
+                                screenshot_path = os.path.join(task_dir, f"{step_count}.png")
+                                d.screenshot(screenshot_path)
                                 next_state = getCurrentState()
                                 next_elements = d(clickable='true')
                                 next_state = appendorFindState(next_state, next_elements)
+                                step_to_state[step_count] = next_state  # 记录该步到达的状态
                                 transition = Transition(s_state, next_state, event)
                                 appendTransition(transition)
                                 opt_info['frequency'] = opt_info['frequency'] + 1
@@ -450,13 +487,77 @@ def explore():
         if isCrash():
             d.shell("logcat -c")
             restartApp()
-        endTime = time.time()
+    
+    # 保存UTG信息到task目录
+    utg_file = os.path.join(task_dir, "utg_info.txt")
+    with open(utg_file, 'w', encoding='utf-8') as f:
+        f.write("=" * 60 + "\n")
+        f.write("UTG (User Transition Graph) 统计信息\n")
+        f.write("=" * 60 + "\n\n")
+        f.write(f"节点数量 (States): {len(stateList)}\n")
+        f.write(f"边数量 (Transitions): {len(tranList)}\n")
+        f.write(f"实际执行步数: {step_count}\n\n")
+        
+        # 为每个状态分配一个编号
+        state_to_id = {}
+        for idx, state in enumerate(stateList):
+            state_to_id[id(state)] = idx
+        
+        # 节点详情
+        f.write("=" * 60 + "\n")
+        f.write("节点详情 (States)\n")
+        f.write("=" * 60 + "\n\n")
+        for idx, state in enumerate(stateList):
+            f.write(f"节点 {idx}: {state.act}\n")
+            f.write(f"  可执行事件数: {len(state.event_list)}\n\n")
+        
+        # 每一步截图对应的节点
+        f.write("=" * 60 + "\n")
+        f.write("每步截图对应的UTG节点\n")
+        f.write("=" * 60 + "\n\n")
+        for step in sorted(step_to_state.keys()):
+            state = step_to_state[step]
+            state_id = state_to_id[id(state)]
+            f.write(f"第 {step} 步 ({step}.png) -> 节点 {state_id} ({state.act})\n")
+        
+        f.write("\n" + "=" * 60 + "\n")
+        f.write("转换详情 (Transitions/Edges)\n")
+        f.write("=" * 60 + "\n\n")
+        
+        for i, transition in enumerate(tranList, 1):
+            s_page = transition.src
+            t_page = transition.tgt
+            event = transition.event
+            src_id = state_to_id[id(s_page)]
+            tgt_id = state_to_id[id(t_page)]
+            f.write(f"边 {i}: 节点 {src_id} -> 节点 {tgt_id}\n")
+            f.write(f"  源Activity: {s_page.act}\n")
+            f.write(f"  目标Activity: {t_page.act}\n")
+            f.write(f"  事件类型: {event.e_type}\n")
+            f.write(f"  控件类型: {event.w_type}\n")
+            f.write(f"  控件ID: {event.w_id}\n")
+            f.write(f"  文本: {event.text}\n")
+            f.write(f"  描述: {event.desc}\n\n")
+    
+    print(f"\nUTG信息已保存到: {utg_file}")
+    print(f"节点数量: {len(stateList)}, 边数量: {len(tranList)}, 执行步数: {step_count}")
+    
     for transition in tranList:
         s_page = transition.src
         t_page = transition.tgt
         event = transition.event
         print("{0}->{1}, event: {2}".format(s_page.act, t_page.act, event.e_type))
 
+from datetime import datetime
+import os
+timestamp = datetime.now().strftime("%Y-%m-%d_%H-%M-%S")
+task_dir = os.path.join("tasks", f"task_{timestamp}")
+try:
+    os.makedirs(task_dir, exist_ok=True)
+except Exception as e:
+    print(f"An error occurred while creating directory '{task_dir}': {e}")
+
 
 if __name__ == "__main__":
+
     explore()
